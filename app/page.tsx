@@ -21,7 +21,8 @@ export default function Home() {
 
         <div className="mt-12 flex items-center justify-center gap-4">
           <Link
-            href="/apply"
+                        href="https://b2b.neophytoujewellery.com"
+
             className="inline-flex items-center gap-2 rounded-full bg-gold px-7 py-3 text-sm font-medium tracking-wide text-ink transition hover:brightness-[1.07]"
           >
             Become a partner

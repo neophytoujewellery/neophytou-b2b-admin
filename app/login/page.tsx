@@ -1,5 +1,5 @@
 import { countAdmins } from "@/lib/admins";
-
+import PasswordInput from "./PasswordInput";
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({
@@ -28,7 +28,7 @@ export default async function LoginPage({
             <p className="mb-5 text-sm text-muted">Create the first admin account to get started.</p>
             <form method="POST" action="/api/setup" className="flex flex-col gap-3">
               <input type="email" name="email" placeholder="Email" required autoFocus className={field} />
-              <input type="password" name="password" placeholder="Password (8+ characters)" required minLength={8} className={field} />
+              <PasswordInput placeholder="Password (8+ characters)" minLength={8} />
               <button type="submit" className="rounded-xl bg-gold px-4 py-3 font-semibold text-ink transition hover:brightness-105">
                 Create admin
               </button>
@@ -40,7 +40,7 @@ export default async function LoginPage({
         ) : (
           <form method="POST" action="/api/login" className="flex flex-col gap-3">
             <input type="email" name="email" placeholder="Email" required autoFocus autoComplete="username" className={field} />
-            <input type="password" name="password" placeholder="Password" required autoComplete="current-password" className={field} />
+            <PasswordInput placeholder="Password" />
             <button type="submit" className="rounded-xl bg-gold px-4 py-3 font-semibold text-ink transition hover:brightness-105">
               Sign in
             </button>
