@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/session";
-import { pool } from "@/lib/db";
+import { backend } from "@/lib/control";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   if (!(await currentAdmin())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { id, status } = await req.json().catch(() => ({}));
-  if (!["pending", "approved", "rejected"].includes(status)) {
-    return NextResponse.json({ error: "invalid status" }, { status: 400 });
+  const body = await req.json().catch(() => ({}));
+  try {
+    const res = await backend("/application/status", { method: "POST", body: JSON.stringify(body) });
+    return NextResponse.json(await res.json(), { status: res.status });
+  } catch {
+    return NextResponse.json({ error: "Control API is not reachable. Is it running?" }, { status: 502 });
   }
-  await pool.query(
-    `UPDATE leads SET application_status = $1 WHERE id = $2 AND source = 'inbound_application'`,
-    [status, Number(id)]
-  );
-  return NextResponse.json({ ok: true });
 }
