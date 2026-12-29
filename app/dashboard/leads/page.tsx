@@ -140,12 +140,13 @@ export default function Shops() {
       {list.length >= LIMIT && <p className="mt-3 text-sm text-muted2">Showing the best {LIMIT} matches. Use the search or a country to see others.</p>}
 
       <section className={`${card} mt-8`}>
-        <h2 className="font-medium">Download emails for Excel</h2>
-        <p className="mb-3 mt-1 text-sm text-muted">Anyone who unsubscribed is left out.</p>
+        <h2 className="font-medium">Export emails for Excel or Brevo</h2>
+        <p className="mb-3 mt-1 text-sm text-muted">Anyone who unsubscribed is left out. The same file works in Excel and in Brevo.</p>
         <div className="flex flex-wrap gap-2">
           <select aria-label="Which emails" value={exportScope} onChange={(e) => setExportScope(e.target.value)} className={`${field} max-w-[240px]`}>
             <option value="all">All emails</option>
             <option value="selected">My saved list</option>
+            <option value="partners">Approved partners</option>
             <option value="contacted">Shops already emailed</option>
             {countries.map((c) => <option key={c} value={`country:${c}`}>{c}</option>)}
           </select>

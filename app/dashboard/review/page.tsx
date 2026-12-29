@@ -87,6 +87,7 @@ export default function Emails() {
           <h2 className="font-medium">{info.alreadySent > 0 ? "Everyone on your list has been emailed" : "Your list is empty"}</h2>
           <p className="mb-4 mt-1 text-sm text-muted">Choose the shops you want to email next.</p>
           <Link href="/dashboard/leads" className={gold}>Choose shops</Link>
+          <JobStatus job={work.job} error={work.error} />
         </section>
       ) : (
         <>

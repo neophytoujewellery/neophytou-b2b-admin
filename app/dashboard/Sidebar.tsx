@@ -24,7 +24,7 @@ const GROUPS: { title?: string; links: NavLink[] }[] = [
       { href: "/dashboard/greeting", label: "Greeting" },
     ],
   },
-  { links: [{ href: "/dashboard/settings", label: "Settings" }] },
+  { links: [{ href: "/dashboard/settings", label: "Settings" }, { href: "/dashboard/help", label: "Help" }] },
 ];
 
 export default function Sidebar() {
