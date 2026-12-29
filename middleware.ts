@@ -32,5 +32,7 @@ export const config = {
     "/api/jobs-list",
     "/api/applications",
     "/api/applications/action",
+    "/api/greeting",
+    "/api/export",
   ],
 };

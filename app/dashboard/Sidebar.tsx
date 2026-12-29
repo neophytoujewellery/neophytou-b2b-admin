@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/dashboard", label: "Dashboard", exact: true },
   { href: "/dashboard/controls", label: "Controls" },
   { href: "/dashboard/review", label: "Review" },
+  { href: "/dashboard/greeting", label: "Greeting" },
   { href: "/dashboard/applications", label: "Applications" },
   { href: "/dashboard/activity", label: "Activity" },
   { href: "/dashboard/settings", label: "Settings" },

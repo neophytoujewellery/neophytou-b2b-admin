@@ -42,6 +42,18 @@ Warm regards,
 {sender}`,
   followup_max: `2`,
   followup_days: `7`,
+  greeting_name: `New Year 2027`,
+  greeting_subject: `Χρόνια Πολλά & Καλή Χρονιά | Happy New Year 2027`,
+  greeting_body: `Σας ευχόμαστε ολόψυχα ένα ευτυχισμένο 2027, γεμάτο υγεία, αγάπη, ευτυχία και όμορφες στιγμές!
+
+Χρόνια πολλά και καλή χρονιά!
+
+Wishing you a wonderful 2027 filled with health, love, happiness and beautiful moments!
+
+Happy New Year!
+
+With warmest wishes,
+The Neophytou Jewellery Team`,
 };
 const KEYS = Object.keys(DEFAULTS);
 

@@ -30,6 +30,7 @@ export default function Dashboard() {
 
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [markMsg, setMarkMsg] = useState("");
+  const [exportScope, setExportScope] = useState("all");
   const seeded = useRef(false);
 
   useEffect(() => {
@@ -233,6 +234,20 @@ export default function Dashboard() {
                 Mark {selected.size} for sending
               </button>
             </div>
+          </div>
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink2 px-4 py-3 text-sm">
+            <span className="text-muted">Export emails to Excel</span>
+            <select aria-label="Which emails" value={exportScope} onChange={(e) => setExportScope(e.target.value)}
+              className="rounded-lg border border-line bg-ink3 px-3 py-1.5 outline-none focus:border-gold">
+              <option value="all">All valid emails</option>
+              <option value="selected">Marked for sending</option>
+              <option value="contacted">Already emailed</option>
+              {stats?.byCountry?.filter((x: any) => x.country && x.valid_email > 0).map((x: any) => (
+                <option key={x.country} value={`country:${x.country}`}>{x.country}</option>
+              ))}
+            </select>
+            <a href={`/api/export?scope=${encodeURIComponent(exportScope)}`} download
+              className="rounded-lg bg-gold px-4 py-1.5 font-semibold text-ink transition hover:brightness-105">Export</a>
           </div>
           {markMsg && <div className="mb-3 rounded-lg border border-good/40 bg-good/10 px-4 py-2 text-sm text-good">{markMsg}</div>}
 

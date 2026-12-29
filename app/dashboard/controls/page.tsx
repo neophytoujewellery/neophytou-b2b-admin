@@ -83,9 +83,9 @@ export default function Controls() {
 
   async function run(type: string, params: Record<string, unknown> = {}) {
     setErr("");
-    if (type === "send" && params.mode === "live") {
+    if ((type === "send" || type === "followup") && params.mode === "live") {
       const ok = window.confirm(
-        "LIVE send — this emails REAL retailers who are eligible and selected. Continue?"
+        "LIVE send — this emails REAL retailers. Continue?"
       );
       if (!ok) return;
     }
