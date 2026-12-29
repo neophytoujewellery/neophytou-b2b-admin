@@ -46,7 +46,11 @@ export default function Sidebar() {
       <nav className="flex flex-col gap-5">
         {GROUPS.map((g, i) => (
           <div key={i} className="flex flex-col gap-0.5">
-            {g.title && <div className="px-3 pb-1 text-xs text-muted2">{g.title}</div>}
+            {g.title && (
+              <Link href={g.links[0].href} onClick={() => setOpen(false)} className="rounded-lg px-3 py-1.5 text-base font-semibold text-ivory transition hover:text-gold">
+                {g.title}
+              </Link>
+            )}
             {g.links.map((l) => (
               <Link key={l.href} href={l.href} onClick={() => setOpen(false)} aria-current={isActive(l) ? "page" : undefined} className={linkClass(isActive(l))}>
                 {l.label}
