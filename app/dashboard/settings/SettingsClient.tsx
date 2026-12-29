@@ -98,7 +98,7 @@ export default function SettingsClient({ email, admins }: { email: string; admin
     const res = await fetch("/api/admins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: newEmail, password: newPass }) });
     const data = await res.json(); setAddBusy(false);
     if (res.ok) {
-      setAddMsg({ ok: true, text: `Admin ${data.admin.email} added.` });
+      setAddMsg({ ok: true, text: `${data.admin.email} can now sign in.` });
       setList((l) => [...l, { id: data.admin.id, email: data.admin.email, created_at: new Date().toISOString() }]);
       setNewEmail(""); setNewPass("");
     } else setAddMsg({ ok: false, text: data.error || "Something went wrong." });
@@ -110,43 +110,42 @@ export default function SettingsClient({ email, admins }: { email: string; admin
     <div className="mx-auto max-w-[720px] px-6 py-8 md:px-10">
       <header className="mb-8 flex items-baseline justify-between">
         <h1 className="font-display text-3xl font-medium">Settings</h1>
-        <a href="/dashboard" className="text-sm text-muted2 hover:text-ivory">← Back to dashboard</a>
       </header>
       <p className="mb-8 text-sm text-muted">Signed in as <span className="text-ivory">{email}</span></p>
 
       <section className={card}>
-        <h2 className="mb-2 font-display text-lg">Outreach message</h2>
-        <p className="mb-4 text-sm text-muted">The base pitch AI personalises for each retailer.</p>
+        <h2 className="mb-2 font-display text-lg">First email to new shops</h2>
+        <p className="mb-4 text-sm text-muted">Your main message. Each shop gets its own version of it, which you approve before it is sent.</p>
         <textarea value={s.outreach_base} onChange={(e) => upd("outreach_base", e.target.value)} className={`${field} h-44 resize-y leading-relaxed`} />
         <div className="mt-3"><button disabled={busy === "out"} className={btn} onClick={() => saveKeys(["outreach_base"], "out", setOutMsg)}>{busy === "out" ? "Saving…" : "Save message"}</button></div>
         {msg(outMsg)}
       </section>
 
       <section className={`${card} mt-6`}>
-        <h2 className="mb-2 font-display text-lg">Application emails</h2>
-        <p className="mb-4 text-sm text-muted">Sent when you approve or reject an application. Placeholders: <span className="text-gold">{"{contact}"}</span>, <span className="text-gold">{"{business}"}</span>, <span className="text-gold">{"{sender}"}</span>.</p>
-        <label className="mb-1 block text-xs text-muted2">Approval — subject</label>
+        <h2 className="mb-2 font-display text-lg">Answers to applications</h2>
+        <p className="mb-4 text-sm text-muted">Sent when you approve or reject an application. These words are filled in for you: <span className="text-gold">{"{contact}"}</span>, <span className="text-gold">{"{business}"}</span>, <span className="text-gold">{"{sender}"}</span>.</p>
+        <label className="mb-1 block text-xs text-muted2">Approval subject</label>
         <input value={s.approval_subject} onChange={(e) => upd("approval_subject", e.target.value)} className={`${field} mb-3`} />
-        <label className="mb-1 block text-xs text-muted2">Approval — body</label>
+        <label className="mb-1 block text-xs text-muted2">Approval text</label>
         <textarea value={s.approval_body} onChange={(e) => upd("approval_body", e.target.value)} className={`${field} mb-5 h-40 resize-y leading-relaxed`} />
-        <label className="mb-1 block text-xs text-muted2">Rejection — subject</label>
+        <label className="mb-1 block text-xs text-muted2">Rejection subject</label>
         <input value={s.rejection_subject} onChange={(e) => upd("rejection_subject", e.target.value)} className={`${field} mb-3`} />
-        <label className="mb-1 block text-xs text-muted2">Rejection — body</label>
+        <label className="mb-1 block text-xs text-muted2">Rejection text</label>
         <textarea value={s.rejection_body} onChange={(e) => upd("rejection_body", e.target.value)} className={`${field} mb-3 h-40 resize-y leading-relaxed`} />
-        <button disabled={busy === "app"} className={btn} onClick={() => saveKeys(["approval_subject", "approval_body", "rejection_subject", "rejection_body"], "app", setAppMsg)}>{busy === "app" ? "Saving…" : "Save application emails"}</button>
+        <button disabled={busy === "app"} className={btn} onClick={() => saveKeys(["approval_subject", "approval_body", "rejection_subject", "rejection_body"], "app", setAppMsg)}>{busy === "app" ? "Saving…" : "Save answers"}</button>
         {msg(appMsg)}
       </section>
 
       <section className={`${card} mt-6`}>
-        <h2 className="mb-2 font-display text-lg">Follow-up emails</h2>
-        <p className="mb-4 text-sm text-muted">Sent to retailers who received the first email but didn’t reply. Never sent to anyone who unsubscribed, bounced or replied. Placeholders: <span className="text-gold">{"{contact}"}</span>, <span className="text-gold">{"{business}"}</span>, <span className="text-gold">{"{sender}"}</span>.</p>
-        <label className="mb-1 block text-xs text-muted2">Follow-up — subject</label>
+        <h2 className="mb-2 font-display text-lg">Reminders</h2>
+        <p className="mb-4 text-sm text-muted">Sent from the Results page to shops that did not reply. Shops you ticked as replied, and anyone who unsubscribed, are skipped. These words are filled in for you: <span className="text-gold">{"{contact}"}</span>, <span className="text-gold">{"{business}"}</span>, <span className="text-gold">{"{sender}"}</span>.</p>
+        <label className="mb-1 block text-xs text-muted2">Reminder subject</label>
         <input value={s.followup_subject} onChange={(e) => upd("followup_subject", e.target.value)} className={`${field} mb-3`} />
-        <label className="mb-1 block text-xs text-muted2">Follow-up — body</label>
+        <label className="mb-1 block text-xs text-muted2">Reminder text</label>
         <textarea value={s.followup_body} onChange={(e) => upd("followup_body", e.target.value)} className={`${field} mb-4 h-40 resize-y leading-relaxed`} />
         <div className="mb-4 flex flex-wrap gap-4">
           <div>
-            <label className="mb-1 block text-xs text-muted2">Max follow-ups per lead</label>
+            <label className="mb-1 block text-xs text-muted2">Most reminders per shop</label>
             <input type="number" min={1} max={5} value={s.followup_max} onChange={(e) => upd("followup_max", e.target.value)} className={`${field} w-40`} />
           </div>
           <div>
@@ -154,7 +153,7 @@ export default function SettingsClient({ email, admins }: { email: string; admin
             <input type="number" min={1} max={60} value={s.followup_days} onChange={(e) => upd("followup_days", e.target.value)} className={`${field} w-40`} />
           </div>
         </div>
-        <button disabled={busy === "fu"} className={btn} onClick={() => saveKeys(["followup_subject", "followup_body", "followup_max", "followup_days"], "fu", setFuMsg)}>{busy === "fu" ? "Saving…" : "Save follow-up settings"}</button>
+        <button disabled={busy === "fu"} className={btn} onClick={() => saveKeys(["followup_subject", "followup_body", "followup_max", "followup_days"], "fu", setFuMsg)}>{busy === "fu" ? "Saving…" : "Save reminders"}</button>
         {msg(fuMsg)}
       </section>
 
@@ -169,17 +168,17 @@ export default function SettingsClient({ email, admins }: { email: string; admin
       </section>
 
       <section className={`${card} mt-6`}>
-        <h2 className="mb-4 font-display text-lg">Add an admin</h2>
+        <h2 className="mb-4 font-display text-lg">Add a person</h2>
         <form onSubmit={addAdmin} className="flex flex-col gap-3">
           <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Email" required className={field} />
           <PasswordField value={newPass} onChange={setNewPass} placeholder="Password (8+ characters)" required minLength={8} />
-          <div><button disabled={addBusy} className={btn}>{addBusy ? "Adding…" : "Add admin"}</button></div>
+          <div><button disabled={addBusy} className={btn}>{addBusy ? "Adding…" : "Add person"}</button></div>
           {msg(addMsg)}
         </form>
       </section>
 
       <section className={`${card} mt-6`}>
-        <h2 className="mb-4 font-display text-lg">Admins</h2>
+        <h2 className="mb-4 font-display text-lg">People who can sign in</h2>
         <table className="w-full text-sm">
           <thead><tr className="text-muted2"><th className="border-b border-line px-3 py-2 text-left font-medium">Email</th><th className="border-b border-line px-3 py-2 text-left font-medium">Added</th></tr></thead>
           <tbody>

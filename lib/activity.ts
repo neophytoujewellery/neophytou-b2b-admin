@@ -34,7 +34,7 @@ export async function getActivity() {
   );
 
   const { rows: sentLog } = await pool.query(
-    `SELECT business_name, email, last_email_at, delivered, opened, clicked, replied, bounced, unsubscribed
+    `SELECT id, business_name, email, last_email_at, delivered, opened, clicked, replied, bounced, unsubscribed
      FROM leads WHERE emails_sent > 0 ORDER BY last_email_at DESC NULLS LAST LIMIT 100`
   );
 

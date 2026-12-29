@@ -1,189 +1,124 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Notice, PageTitle, card, danger, field, ghost, gold, post, useConfirm, when } from "../ui";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type App = any;
+type App = {
+  id: string; business_name: string | null; contact_name: string | null; email: string | null; website: string | null;
+  country: string | null; city: string | null; notes: string | null; application_status: string | null; applied_at: string | null;
+};
+type EmailResult = { ok: boolean; dry?: boolean; skipped?: boolean; reason?: string };
 
-const TABS = ["pending", "approved", "rejected"] as const;
-const MODES = [
-  { v: "dry", l: "Dry-run (no email)" },
-  { v: "test", l: "Test (to your inbox)" },
-  { v: "live", l: "Live (to applicant)" },
-];
+const TABS = [{ v: "pending", l: "New" }, { v: "approved", l: "Approved" }, { v: "rejected", l: "Rejected" }];
+const statusOf = (a: App) => a.application_status || "pending";
+const why = (r?: string) => (r === "suppressed" ? "this address is blocked or unsubscribed" : r === "no email" ? "there is no email address" : r || "unknown problem");
 
 export default function Applications() {
-  const [apps, setApps] = useState<App[]>([]);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("pending");
-  const [loading, setLoading] = useState(true);
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [mode, setMode] = useState("dry");
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
-  const [mail, setMail] = useState<{ app: App; subject: string; body: string } | null>(null);
-  const [sending, setSending] = useState(false);
-
-  const flash = (ok: boolean, text: string) => { setToast({ ok, text }); setTimeout(() => setToast(null), 4500); };
+  const [apps, setApps] = useState<App[] | null>(null);
+  const [tab, setTab] = useState("pending");
+  const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [mail, setMail] = useState<{ id: string; subject: string; body: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { ask, dialog } = useConfirm();
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/applications");
-    if (res.ok) setApps(await res.json());
-    setLoading(false);
+    const res = await fetch("/api/applications").catch(() => null);
+    if (res?.ok) setApps(await res.json());
+    else setMsg({ tone: "bad", text: "The applications could not be loaded. Refresh the page." });
   }, []);
-  useEffect(() => {
-    const loadApplications = async () => {
-      await load();
-    };
-    void loadApplications();
-  }, [load]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load(); }, [load]);
 
-  function emailResultText(email: any) {
-    if (!email || email.skipped) return "status updated";
-    if (!email.ok) return `status updated, but email not sent (${email.reason})`;
-    if (email.dry) return "status updated · dry-run (no email sent)";
-    return `status updated · email sent (${Array.isArray(email.to) ? "test inbox" : "applicant"})`;
+  async function call(url: string, data: unknown, done: (email?: EmailResult) => { tone: "good" | "bad"; text: string }) {
+    setBusy(true); setMsg(null);
+    const res = await post(url, data).catch(() => null);
+    const d = await res?.json().catch(() => ({}));
+    setMsg(res?.ok ? done(d.email) : { tone: "bad", text: `Something went wrong${d?.error ? `: ${d.error}` : ""}. Check the list below before you try again.` });
+    await load();
+    setBusy(false);
+    return Boolean(res?.ok);
   }
 
-  async function setStatus(id: number, status: string) {
-    if (mode === "live" && (status === "approved" || status === "rejected")) {
-      if (!window.confirm(`LIVE — this emails the real applicant a ${status} message. Continue?`)) return;
-    }
-    setApps((a) => a.map((x) => (Number(x.id) === id ? { ...x, application_status: status } : x)));
-    const res = await fetch("/api/applications/action", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status, mode }),
+  async function decide(a: App, status: "approved" | "rejected") {
+    const verb = status === "approved" ? "Approve" : "Reject";
+    const answer = await ask({
+      title: `${verb} ${a.business_name || "this application"}?`,
+      text: `We can also email the answer to ${a.email}. You can read or change that text in Settings.`,
+      yes: `${verb} and send email`, other: `${verb} without email`, bad: status === "rejected",
     });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) flash(true, `${status}: ${emailResultText(data.email)}`);
-    else flash(false, data.error || "Something went wrong.");
+    if (!answer) return;
+    await call("/api/applications/action", { id: a.id, status, mode: answer === "yes" ? "live" : "dry" }, (email) =>
+      answer === "yes" && !email?.ok
+        ? { tone: "bad", text: `${a.business_name} is ${status}, but no email was sent: ${why(email?.reason)}.` }
+        : { tone: "good", text: `${a.business_name} is ${status}.${answer === "yes" ? ` Email sent to ${a.email}.` : " No email was sent."}` });
   }
 
-  async function sendManual() {
+  const reopen = (a: App) => call("/api/applications/action", { id: a.id, status: "pending", mode: "dry" }, () => ({ tone: "good", text: `${a.business_name} is back in New.` }));
+
+  async function remove(a: App) {
+    if (await ask({ title: `Delete ${a.business_name || "this application"}?`, text: "The application is removed for good. No email is sent.", yes: "Delete", bad: true }) !== "yes") return;
+    await call("/api/applications/delete", { id: a.id }, () => ({ tone: "good", text: `${a.business_name} was deleted.` }));
+  }
+
+  async function sendMail(a: App) {
     if (!mail) return;
-    if (mode === "live" && !window.confirm("LIVE — this emails the real applicant. Continue?")) return;
-    setSending(true);
-    const res = await fetch("/api/applications/email", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: mail.app.id, subject: mail.subject, body: mail.body, mode }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setSending(false);
-    if (res.ok) { flash(true, emailResultText(data.email)); setMail(null); }
-    else flash(false, data.error || "Could not send.");
+    const sent = await call("/api/applications/email", { ...mail, mode: "live" }, (email) =>
+      email?.ok ? { tone: "good", text: `Email sent to ${a.email}.` } : { tone: "bad", text: `No email was sent: ${why(email?.reason)}.` });
+    if (sent) setMail(null);
   }
 
-  const statusOf = (a: App) => a.application_status || "pending";
-  const count = (t: string) => apps.filter((a) => statusOf(a) === t).length;
-  const shown = apps.filter((a) => statusOf(a) === tab);
-
-  const badge: Record<string, string> = { pending: "bg-gold/15 text-gold", approved: "bg-good/15 text-good", rejected: "bg-bad/15 text-bad" };
-  const tabClass = (t: string) => `rounded-lg px-3 py-1.5 text-sm capitalize transition ${tab === t ? "bg-ink3 text-ivory" : "text-muted hover:text-ivory"}`;
+  const count = (v: string) => apps?.filter((a) => statusOf(a) === v).length ?? 0;
+  const shown = apps?.filter((a) => statusOf(a) === tab) ?? [];
 
   return (
-    <div className="mx-auto max-w-[900px] px-6 py-8 md:px-10">
-      <header className="mb-6 flex items-baseline justify-between">
-        <h1 className="font-display text-3xl font-medium">Applications</h1>
-        <button onClick={load} className="text-sm text-muted2 hover:text-ivory">Refresh</button>
-      </header>
+    <main className="mx-auto max-w-[820px] px-5 py-8 md:px-8">
+      {dialog}
+      <PageTitle title="Applications">Shops that asked to become a partner on b2b.neophytoujewellery.com.</PageTitle>
 
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-ink2 p-1">
-          {TABS.map((t) => (<button key={t} className={tabClass(t)} onClick={() => setTab(t)}>{t} ({count(t)})</button>))}
-        </div>
-        <label className="flex items-center gap-2 text-sm text-muted">
-          Email mode
-          <select value={mode} onChange={(e) => setMode(e.target.value)} className="rounded-lg border border-line bg-ink3 px-3 py-1.5 text-sm outline-none focus:border-gold">
-            {MODES.map((m) => (<option key={m.v} value={m.v}>{m.l}</option>))}
-          </select>
-        </label>
+      <div className="mb-5 inline-flex gap-1 rounded-xl border border-line bg-ink2 p-1">
+        {TABS.map((t) => (
+          <button key={t.v} aria-pressed={tab === t.v} onClick={() => setTab(t.v)}
+            className={`rounded-lg px-3 py-1.5 text-sm transition ${tab === t.v ? "bg-ink3 text-gold" : "text-muted hover:text-ivory"}`}>{t.l} ({count(t.v)})</button>
+        ))}
       </div>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
-      {loading ? (
-        <div className="text-muted">Loading…</div>
-      ) : shown.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-ink2 p-6 text-muted">No {tab} applications.</div>
-      ) : (
+      {!apps ? !msg && <p className="text-muted">Loading…</p> : shown.length === 0 ? <p className={`${card} text-sm text-muted`}>Nothing here.</p> : (
         <div className="flex flex-col gap-4">
-          {shown.map((a) => {
-            const open = openId === Number(a.id);
-            return (
-              <div key={a.id} className="rounded-2xl border border-line bg-ink2 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <button onClick={() => setOpenId(open ? null : Number(a.id))} className="text-left">
-                    <div className="font-medium">{a.business_name || "(no name)"}</div>
-                    <div className="text-xs text-muted2">{[a.city, a.country].filter(Boolean).join(", ")} · {a.email}</div>
-                  </button>
-                  <span className={`rounded px-2 py-0.5 text-xs font-semibold ${badge[statusOf(a)]}`}>{statusOf(a)}</span>
-                </div>
-
-                {open && (
-                  <div className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
-                    <Row k="Contact" v={a.contact_name} />
-                    <Row k="Email" v={a.email} />
-                    <Row k="Website" v={a.website} />
-                    <Row k="Country / City" v={[a.country, a.city].filter(Boolean).join(" / ")} />
-                    <Row k="Email valid" v={a.email_valid || "not checked"} />
-                    <Row k="Applied" v={a.applied_at ? new Date(a.applied_at).toLocaleString() : "—"} />
-                    {a.notes && (
-                      <div>
-                        <div className="text-xs text-muted2">Notes</div>
-                        <div className="mt-1 whitespace-pre-wrap rounded-lg border border-line bg-ink p-3 text-ivory/90">{a.notes}</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {statusOf(a) !== "approved" && (
-                    <button onClick={() => setStatus(Number(a.id), "approved")} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink transition hover:brightness-105">Approve</button>
-                  )}
-                  {statusOf(a) !== "rejected" && (
-                    <button onClick={() => setStatus(Number(a.id), "rejected")} className="rounded-lg border border-bad/40 px-4 py-2 text-sm text-bad transition hover:bg-bad/10">Reject</button>
-                  )}
-                  {statusOf(a) !== "pending" && (
-                    <button onClick={() => setStatus(Number(a.id), "pending")} className="rounded-lg border border-line px-4 py-2 text-sm text-muted transition hover:text-ivory">Move to pending</button>
-                  )}
-                  <button onClick={() => setMail({ app: a, subject: "", body: "" })} className="rounded-lg border border-line px-4 py-2 text-sm text-ivory transition hover:border-gold">Email…</button>
-                </div>
+          {shown.map((a) => (
+            <article key={a.id} className={card}>
+              <h2 className="font-medium">{a.business_name || "(no name)"}</h2>
+              <div className="mt-3 space-y-1.5 text-sm">
+                <Row k="Contact" v={a.contact_name} />
+                <Row k="Email" v={a.email} />
+                <Row k="Website" v={a.website} />
+                <Row k="Place" v={[a.city, a.country].filter(Boolean).join(", ")} />
+                <Row k="Applied" v={when(a.applied_at)} />
+                <Row k="Notes" v={a.notes} />
               </div>
-            );
-          })}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {statusOf(a) !== "approved" && <button className={gold} disabled={busy} onClick={() => decide(a, "approved")}>Approve</button>}
+                {statusOf(a) !== "rejected" && <button className={ghost} disabled={busy} onClick={() => decide(a, "rejected")}>Reject</button>}
+                {statusOf(a) !== "pending" && <button className={ghost} disabled={busy} onClick={() => reopen(a)}>Move back to New</button>}
+                <button className={ghost} disabled={busy} onClick={() => setMail(mail?.id === a.id ? null : { id: a.id, subject: "", body: "" })}>Write an email</button>
+                <button className={danger} disabled={busy} onClick={() => remove(a)}>Delete</button>
+              </div>
+              {mail?.id === a.id && (
+                <div className="mt-4 border-t border-line pt-4">
+                  <input aria-label="Subject" placeholder="Subject" className={`${field} mb-2`} value={mail.subject} disabled={busy} onChange={(e) => setMail({ ...mail, subject: e.target.value })} />
+                  <textarea aria-label="Message" placeholder="Your message" className={`${field} mb-3 h-40 resize-y leading-relaxed`} value={mail.body} disabled={busy} onChange={(e) => setMail({ ...mail, body: e.target.value })} />
+                  <button className={gold} disabled={busy || !mail.subject.trim() || !mail.body.trim()} onClick={() => sendMail(a)}>{busy ? "Sending…" : `Send to ${a.email}`}</button>
+                </div>
+              )}
+            </article>
+          ))}
         </div>
       )}
-
-      <div className="mt-8 rounded-xl border border-line bg-ink2 px-4 py-3 text-sm text-muted2">
-        Approve / reject sends the applicant your template email (edit templates in Settings). Choose the email mode above — start with dry-run or test.
-      </div>
-
-      {mail && (
-        <div className="fixed inset-0 z-50 grid place-items-center p-4">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setMail(null)} />
-          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-line bg-ink2 p-6">
-            <h2 className="mb-1 font-display text-xl">Email {mail.app.business_name}</h2>
-            <p className="mb-4 text-sm text-muted2">To {mail.app.email} · mode: {mode} · placeholders {"{contact} {business} {sender}"}</p>
-            <input value={mail.subject} onChange={(e) => setMail({ ...mail, subject: e.target.value })} placeholder="Subject" className="mb-3 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm outline-none focus:border-gold" />
-            <textarea value={mail.body} onChange={(e) => setMail({ ...mail, body: e.target.value })} placeholder="Write your message…" className="mb-4 h-48 w-full resize-y rounded-lg border border-line bg-ink px-3 py-2 text-sm leading-relaxed outline-none focus:border-gold" />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setMail(null)} className="rounded-lg border border-line px-4 py-2 text-sm text-muted hover:text-ivory">Cancel</button>
-              <button onClick={sendManual} disabled={sending || !mail.subject || !mail.body} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-ink transition hover:brightness-105 disabled:opacity-40">{sending ? "Sending…" : "Send"}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl border px-5 py-3 text-sm shadow-lg ${toast.ok ? "border-gold/40 bg-ink2 text-gold" : "border-bad/40 bg-ink2 text-bad"}`}>
-          {toast.text}
-        </div>
-      )}
-    </div>
+    </main>
   );
 }
 
-function Row({ k, v }: { k: string; v?: string }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <span className="text-muted2">{k}</span>
-      <span className="text-right text-ivory/90">{v || "—"}</span>
-    </div>
-  );
+function Row({ k, v }: { k: string; v?: string | null }) {
+  if (!v) return null;
+  return <div className="flex gap-4"><span className="w-20 shrink-0 text-muted2">{k}</span><span className="min-w-0 break-words">{v}</span></div>;
 }

@@ -10,6 +10,8 @@ export async function GET(req: Request) {
     const rows = await getLeads({
       search: url.searchParams.get("search") || "",
       category: url.searchParams.get("category") || "",
+      country: url.searchParams.get("country") || "",
+      emailOnly: url.searchParams.get("email") === "1",
       limit: Number(url.searchParams.get("limit") || 200),
     });
     return NextResponse.json(rows);

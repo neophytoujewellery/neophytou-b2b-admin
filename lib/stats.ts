@@ -1,4 +1,5 @@
 import { pool } from "./db";
+import { SENDABLE } from "./campaign";
 
 export async function getStats() {
   const one = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0].n as number;
@@ -23,6 +24,15 @@ export async function getStats() {
   const bounced = await one(`SELECT count(*)::int AS n FROM leads WHERE bounced = true`);
   const suppressed = await one(`SELECT count(*)::int AS n FROM suppression`);
 
+  const { rows: t } = await pool.query(
+    `SELECT count(*) FILTER (WHERE draft_status = 'generated')::int AS to_approve,
+            count(*) FILTER (WHERE draft_status = 'approved')::int AS to_send
+     FROM leads WHERE ${SENDABLE} AND draft_body IS NOT NULL`
+  );
+  const applications = await one(
+    `SELECT count(*)::int AS n FROM leads WHERE source = 'inbound_application' AND COALESCE(application_status, 'pending') = 'pending'`
+  );
+
   const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
 
   const { rows: byCountry } = await pool.query(
@@ -44,14 +54,15 @@ export async function getStats() {
     funnel: { discovered, qualified, validEmail, eligible, fineDiamond },
     campaign: { sent, delivered, opened, clicked, replied, bounced, suppressed },
     rates: { delivery: pct(delivered, sent), open: pct(opened, sent), click: pct(clicked, sent), reply: pct(replied, sent), bounce: pct(bounced, sent) },
+    todo: { applications, toApprove: t[0].to_approve as number, toSend: t[0].to_send as number },
     byCountry,
     tiers,
     updatedAt: new Date().toISOString(),
   };
 }
 
-export async function getLeads(opts: { search?: string; category?: string; limit?: number } = {}) {
-  const { search = "", category = "", limit = 200 } = opts;
+export async function getLeads(opts: { search?: string; category?: string; country?: string; emailOnly?: boolean; limit?: number } = {}) {
+  const { search = "", category = "", country = "", emailOnly = false, limit = 200 } = opts;
   const params: unknown[] = [];
   const where = ["fit_score >= 45"];
 
@@ -63,6 +74,11 @@ export async function getLeads(opts: { search?: string; category?: string; limit
     params.push(category);
     where.push(`fit_category = $${params.length}`);
   }
+  if (country) {
+    params.push(country);
+    where.push(`country = $${params.length}`);
+  }
+  if (emailOnly) where.push(`email_valid = 'valid'`);
   params.push(Math.min(Number(limit) || 200, 1000));
 
   const { rows } = await pool.query(

@@ -4,21 +4,34 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 
-const LINKS = [
-  { href: "/dashboard", label: "Dashboard", exact: true },
-  { href: "/dashboard/controls", label: "Controls" },
-  { href: "/dashboard/review", label: "Review" },
-  { href: "/dashboard/greeting", label: "Greeting" },
-  { href: "/dashboard/applications", label: "Applications" },
-  { href: "/dashboard/activity", label: "Activity" },
-  { href: "/dashboard/settings", label: "Settings" },
+type NavLink = { href: string; label: string; exact?: boolean };
+
+const GROUPS: { title?: string; links: NavLink[] }[] = [
+  { links: [{ href: "/dashboard", label: "Overview", exact: true }] },
+  {
+    title: "Email new shops",
+    links: [
+      { href: "/dashboard/controls", label: "1. Find shops" },
+      { href: "/dashboard/leads", label: "2. Choose shops" },
+      { href: "/dashboard/review", label: "3. Write and send" },
+      { href: "/dashboard/activity", label: "4. Results" },
+    ],
+  },
+  {
+    title: "Partners",
+    links: [
+      { href: "/dashboard/applications", label: "Applications" },
+      { href: "/dashboard/greeting", label: "Greeting" },
+    ],
+  },
+  { links: [{ href: "/dashboard/settings", label: "Settings" }] },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
-  const isActive = (l: (typeof LINKS)[number]) =>
+  const isActive = (l: NavLink) =>
     l.exact ? pathname === l.href : pathname.startsWith(l.href);
 
   const linkClass = (active: boolean) =>
@@ -30,11 +43,16 @@ export default function Sidebar() {
         <div className="font-display text-2xl font-semibold text-gold">Neophytou</div>
         <div className="mt-2 text-[0.66rem] tracking-[0.22em] text-muted2">TRADE DESK</div>
       </div>
-      <nav className="flex flex-col gap-0.5">
-        {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className={linkClass(isActive(l))}>
-            {l.label}
-          </Link>
+      <nav className="flex flex-col gap-5">
+        {GROUPS.map((g, i) => (
+          <div key={i} className="flex flex-col gap-0.5">
+            {g.title && <div className="px-3 pb-1 text-xs text-muted2">{g.title}</div>}
+            {g.links.map((l) => (
+              <Link key={l.href} href={l.href} onClick={() => setOpen(false)} aria-current={isActive(l) ? "page" : undefined} className={linkClass(isActive(l))}>
+                {l.label}
+              </Link>
+            ))}
+          </div>
         ))}
       </nav>
       <a href="/api/logout" className="mt-auto rounded-lg border-t border-line px-3 pt-4 text-sm text-muted2 transition hover:text-bad">
@@ -54,7 +72,7 @@ export default function Sidebar() {
       </div>
 
       {/* desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-56 flex-col border-r border-line p-6 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-56 flex-col overflow-y-auto border-r border-line p-6 md:flex">
         {nav}
       </aside>
 

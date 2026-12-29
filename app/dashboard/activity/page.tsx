@@ -1,181 +1,131 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { JobStatus, Notice, NumberBox, PageTitle, card, ghost, gold, nf, plural, post, td, th, useConfirm, useJob, when } from "../ui";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-const nf = (n: number) => Number(n ?? 0).toLocaleString("en-US");
-const dt = (s?: string) => (s ? new Date(s).toLocaleString() : "—");
-
-const H2 = ({ children }: { children: React.ReactNode }) => (
-  <h2 className="mb-3 mt-10 text-[0.8rem] font-medium tracking-[0.14em] text-muted2">{children}</h2>
-);
-
-const statusColor: Record<string, string> = {
-  running: "text-gold", queued: "text-muted", done: "text-good", failed: "text-bad",
+type Sent = { id: string; business_name: string | null; email: string; last_email_at: string; delivered: boolean; opened: boolean; clicked: boolean; replied: boolean; bounced: boolean; unsubscribed: boolean };
+type Data = {
+  funnel: { sent: number }; events: Record<string, number>; sentLog: Sent[];
+  suppression: { email: string; reason: string; created_at: string }[]; suppressionTotal: number;
 };
+type Due = { due: number; max: number; days: number };
 
-export default function Activity() {
-  const [a, setA] = useState<any>(null);
+const REASON: Record<string, string> = { unsubscribe: "Unsubscribed", bounce: "Address does not work", complaint: "Marked us as spam", manual: "Blocked by staff" };
+
+function outcome(s: Sent) {
+  if (s.unsubscribed) return { t: "Unsubscribed", c: "text-bad" };
+  if (s.bounced) return { t: "Not delivered", c: "text-bad" };
+  if (s.clicked) return { t: "Clicked a link", c: "text-good" };
+  if (s.opened) return { t: "Opened", c: "text-good" };
+  if (s.delivered) return { t: "Delivered", c: "text-ivory" };
+  return { t: "Sent", c: "text-muted" };
+}
+
+export default function Results() {
+  const [a, setA] = useState<Data | null>(null);
+  const [due, setDue] = useState<Due | null>(null);
+  const [n, setN] = useState("30");
   const [err, setErr] = useState("");
-  const [jobs, setJobs] = useState<any[]>([]);
-  const [jobsTotal, setJobsTotal] = useState(0);
+  const { ask, dialog } = useConfirm();
 
-  const load = () =>
-    fetch("/api/activity")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data) => { setA(data); setJobs(data.jobs); setJobsTotal(data.jobsTotal); })
-      .catch(() => setErr("Could not load activity."));
+  const load = useCallback(async () => {
+    try {
+      const [x, y] = await Promise.all([fetch("/api/activity"), fetch("/api/followups")]);
+      if (!x.ok || !y.ok) throw new Error();
+      setA(await x.json()); setDue(await y.json()); setErr("");
+    } catch { setErr("The results could not be loaded. Refresh the page."); }
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load(); }, [load]);
+  const work = useJob(["followup"], () => void load());
 
-  const loadMoreJobs = async () => {
-    const res = await fetch(`/api/jobs-list?offset=${jobs.length}&limit=10`);
-    if (res.ok) { const d = await res.json(); setJobs((j) => [...j, ...d.jobs]); setJobsTotal(d.total); }
-  };
+  async function setReplied(id: string, replied: boolean) {
+    const mark = (v: boolean) => setA((d) => d && { ...d, sentLog: d.sentLog.map((s) => (s.id === id ? { ...s, replied: v } : s)) });
+    mark(replied);
+    const res = await post("/api/replied", { id, replied }).catch(() => null);
+    if (res?.ok) void load(); else { mark(!replied); setErr("That change was not saved. Please try again."); }
+  }
 
-  useEffect(() => { load(); }, []);
+  const now = Math.min(parseInt(n, 10) || 0, due?.due ?? 0);
+  async function remind() {
+    const ok = await ask({ title: `Send ${plural(now, "reminder")} now?`, text: "Have you ticked every shop that already replied? Ticked shops do not get a reminder.\n\nThis cannot be undone.", yes: `Send ${plural(now, "reminder")}` });
+    if (ok === "yes") await work.start("followup", { mode: "live", limit: now });
+  }
 
-  if (err) return <div className="p-8 text-bad">{err}</div>;
-  if (!a) return <div className="p-8 text-muted">Loading…</div>;
-
-  const funnel = [
-    { l: "Discovered", v: a.funnel.discovered },
-    { l: "Enriched", v: a.funnel.enriched },
-    { l: "Scored", v: a.funnel.scored },
-    { l: "Validated", v: a.funnel.validated },
-    { l: "Drafted", v: a.funnel.drafted },
-    { l: "Approved", v: a.funnel.approved },
-    { l: "Sent", v: a.funnel.sent },
-  ];
-
-  const events = [
-    { l: "Delivered", v: a.events.delivered, c: "text-good" },
-    { l: "Opened", v: a.events.opened, c: "text-ice" },
-    { l: "Clicked", v: a.events.clicked, c: "text-ice" },
-    { l: "Replied", v: a.events.replied, c: "text-good" },
-    { l: "Bounced", v: a.events.bounced, c: "text-bad" },
-    { l: "Unsubscribed", v: a.events.unsubscribed, c: "text-bad" },
-    { l: "Complained", v: a.events.complained, c: "text-bad" },
-  ];
-
-  const td = "border-b border-line px-3 py-2.5";
-  const th = "border-b border-line px-3 py-2 text-left font-medium text-muted2";
+  const e = a?.events;
+  const stats = e ? [["Sent", a!.funnel.sent], ["Delivered", e.delivered], ["Opened", e.opened], ["Clicked", e.clicked], ["Replied", e.replied], ["Not delivered", e.bounced], ["Unsubscribed", e.unsubscribed], ["Marked as spam", e.complained]] as const : [];
 
   return (
-    <div className="mx-auto max-w-[1000px] px-6 py-8 md:px-10">
-      <header className="mb-6 flex items-baseline justify-between">
-        <h1 className="font-display text-3xl font-medium">Activity</h1>
-        <button onClick={() => { setA(null); load(); }} className="text-sm text-muted2 hover:text-ivory">Refresh</button>
-      </header>
-      <p className="text-sm text-muted2">Everything the system has done. Updated {dt(a.updatedAt)}.</p>
-
-      {/* Pipeline funnel */}
-      <H2>PIPELINE</H2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {funnel.map((s) => (
-          <div key={s.l} className="rounded-xl border border-line bg-ink2 p-3">
-            <div className="font-display tabular text-xl font-semibold">{nf(s.v)}</div>
-            <div className="mt-0.5 text-xs text-muted">{s.l}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Email events */}
-      <H2>EMAIL EVENTS</H2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {events.map((e) => (
-          <div key={e.l} className="rounded-xl border border-line bg-ink2 p-3">
-            <div className={`font-display tabular text-xl font-semibold ${e.c}`}>{nf(e.v)}</div>
-            <div className="mt-0.5 text-xs text-muted">{e.l}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Jobs */}
-      <H2>JOBS — {nf(jobsTotal)} total</H2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead><tr><th className={th}>#</th><th className={th}>Type</th><th className={th}>Status</th><th className={th}>Started</th><th className={th}>Finished</th></tr></thead>
-          <tbody>
-            {jobs.map((j: any) => (
-              <tr key={j.id} className="hover:bg-ivory/[0.02]">
-                <td className={`${td} text-muted`}>{j.id}</td>
-                <td className={td}>{j.type}</td>
-                <td className={`${td} ${statusColor[j.status] ?? "text-muted"}`}>{j.status}</td>
-                <td className={`${td} text-muted2`}>{dt(j.created_at)}</td>
-                <td className={`${td} text-muted2`}>{dt(j.finished_at)}</td>
-              </tr>
+    <main className="mx-auto max-w-[1000px] px-5 py-8 md:px-8">
+      {dialog}
+      <PageTitle title="Results">What happened to the emails you sent to shops.</PageTitle>
+      {err && <Notice tone="bad">{err}</Notice>}
+      {!a || !due ? !err && <p className="text-muted">Loading…</p> : (
+        <>
+          <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {stats.map(([l, v]) => (
+              <div key={l} className="flex flex-col-reverse rounded-xl border border-line bg-ink2 p-4">
+                <dt className="mt-1 text-sm text-muted">{l}</dt>
+                <dd className="font-display tabular text-2xl font-semibold">{nf(v)}</dd>
+              </div>
             ))}
-            {jobs.length === 0 && <tr><td colSpan={5} className="px-3 py-5 text-muted2">No jobs yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {jobs.length < jobsTotal && (
-        <button onClick={loadMoreJobs} className="mt-3 rounded-lg border border-line px-4 py-2 text-sm text-muted transition hover:text-ivory">
-          Load more ({jobsTotal - jobs.length} more)
-        </button>
+          </dl>
+
+          <section className={card}>
+            <h2 className="font-medium">Reminders</h2>
+            <p className="mb-3 mt-1 text-sm text-muted">
+              {due.due === 0 ? "No shop needs a reminder today." : `${plural(due.due, "shop")} did not reply for ${due.days} days or more.`}{" "}
+              A shop gets at most {plural(due.max, "reminder")}. You can change the text and the timing in Settings.
+            </p>
+            {due.due > 0 && (
+              <div className="flex flex-wrap items-center gap-3">
+                <NumberBox label="How many now" value={n} onChange={setN} disabled={work.busy} />
+                <button className={gold} disabled={work.busy || now === 0} onClick={remind}>Send {plural(now, "reminder")}</button>
+              </div>
+            )}
+          </section>
+          <JobStatus job={work.job} error={work.error} />
+
+          <div className="mb-2 mt-9 flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-xl">Emails sent</h2>
+            <button className={ghost} onClick={() => void load()}>Refresh</button>
+          </div>
+          <p className="mb-3 text-sm text-muted">Replies arrive in your mailbox, not here. When a shop replies, tick it so it gets no reminder.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-sm">
+              <thead><tr><th className={th}>Shop</th><th className={th}>Sent on</th><th className={th}>Result</th><th className={th}>Replied</th></tr></thead>
+              <tbody>
+                {a.sentLog.map((s) => {
+                  const o = outcome(s);
+                  return (
+                    <tr key={s.id}>
+                      <td className={td}>{s.business_name}<div className="text-xs text-muted2">{s.email}</div></td>
+                      <td className={`${td} text-muted`}>{when(s.last_email_at)}</td>
+                      <td className={`${td} ${o.c}`}>{o.t}</td>
+                      <td className={td}><input type="checkbox" aria-label={`${s.business_name} replied`} checked={s.replied} onChange={(x) => setReplied(s.id, x.target.checked)} /></td>
+                    </tr>
+                  );
+                })}
+                {a.sentLog.length === 0 && <tr><td colSpan={4} className="px-3 py-5 text-muted2">No emails sent yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 className="mb-2 mt-9 font-display text-xl">Blocked addresses ({nf(a.suppressionTotal)})</h2>
+          <p className="mb-3 text-sm text-muted">These people never get another email from this system.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-sm">
+              <thead><tr><th className={th}>Email</th><th className={th}>Why</th><th className={th}>Since</th></tr></thead>
+              <tbody>
+                {a.suppression.map((s) => (
+                  <tr key={s.email}><td className={td}>{s.email}</td><td className={td}>{REASON[s.reason] ?? s.reason}</td><td className={`${td} text-muted`}>{when(s.created_at)}</td></tr>
+                ))}
+                {a.suppression.length === 0 && <tr><td colSpan={3} className="px-3 py-5 text-muted2">Nobody is blocked.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
-
-      {/* Sent log */}
-      <H2>SENT EMAILS</H2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
-          <thead><tr>
-            <th className={th}>Business</th><th className={th}>When</th>
-            <th className={th}>Delivered</th><th className={th}>Opened</th><th className={th}>Clicked</th><th className={th}>Replied</th><th className={th}>Bounced</th>
-          </tr></thead>
-          <tbody>
-            {a.sentLog.map((s: any, i: number) => (
-              <tr key={i} className="hover:bg-ivory/[0.02]">
-                <td className={td}>{s.business_name}<div className="text-[0.75rem] text-muted2">{s.email}</div></td>
-                <td className={`${td} text-muted2`}>{dt(s.last_email_at)}</td>
-                <td className={td}>{s.delivered ? "✓" : "—"}</td>
-                <td className={td}>{s.opened ? "✓" : "—"}</td>
-                <td className={td}>{s.clicked ? "✓" : "—"}</td>
-                <td className={td}>{s.replied ? "✓" : "—"}</td>
-                <td className={td}>{s.bounced ? "✓" : "—"}</td>
-              </tr>
-            ))}
-            {a.sentLog.length === 0 && <tr><td colSpan={7} className="px-3 py-5 text-muted2">No emails sent yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Suppression list */}
-      <H2>SUPPRESSION LIST — {nf(a.suppressionTotal)} blocked forever</H2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead><tr><th className={th}>Email</th><th className={th}>Reason</th><th className={th}>Source</th><th className={th}>When</th></tr></thead>
-          <tbody>
-            {a.suppression.map((s: any, i: number) => (
-              <tr key={i} className="hover:bg-ivory/[0.02]">
-                <td className={td}>{s.email}</td>
-                <td className={`${td} text-bad`}>{s.reason}</td>
-                <td className={`${td} text-muted2`}>{s.source}</td>
-                <td className={`${td} text-muted2`}>{dt(s.created_at)}</td>
-              </tr>
-            ))}
-            {a.suppression.length === 0 && <tr><td colSpan={4} className="px-3 py-5 text-muted2">Nothing suppressed yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Event log */}
-      <H2>EVENT LOG</H2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
-          <thead><tr><th className={th}>Business</th><th className={th}>Email</th><th className={th}>Last event</th><th className={th}>When</th></tr></thead>
-          <tbody>
-            {a.eventLog.map((e: any, i: number) => (
-              <tr key={i} className="hover:bg-ivory/[0.02]">
-                <td className={td}>{e.business_name}</td>
-                <td className={`${td} text-muted2`}>{e.email}</td>
-                <td className={td}>{e.last_event || "—"}</td>
-                <td className={`${td} text-muted2`}>{dt(e.last_event_at)}</td>
-              </tr>
-            ))}
-            {a.eventLog.length === 0 && <tr><td colSpan={4} className="px-3 py-5 text-muted2">No events yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    </main>
   );
 }
