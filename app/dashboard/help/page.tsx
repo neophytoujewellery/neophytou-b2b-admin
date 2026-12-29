@@ -10,7 +10,7 @@ const QUESTIONS = [
   ["What happens when someone unsubscribes?", "The address is blocked and gets no more emails. You can see blocked addresses at the bottom of Results."],
   ["How do I send to my own list?", "Open Greeting and choose My own list. Type or paste the addresses, or add an Excel (.xlsx) or CSV file."],
   ["How do I export the emails?", "Open Choose shops, go to the bottom of the page, choose which emails you want and press Export. The file opens in Excel."],
-  ["Can I send from Brevo instead?", "Yes. Export the emails here. In Brevo, open Contacts, choose Import contacts and upload the file. Match EMAIL to the email field. Then create a campaign for that list. People who unsubscribe from a Brevo campaign are blocked in Brevo, but not here."],
+  ["Can I send from Brevo instead?", "Yes. Export the emails here. In Brevo, open Contacts, choose Import contacts and upload the file. Match EMAIL to the email field. Then create a campaign for that list. People who unsubscribe from a Brevo campaign are blocked only in Brevo. To block them here too, open Results and add them under Block more addresses."],
   ["Where do I see the replies?", "In your normal mailbox. When a shop replies, tick Replied next to it in Results, so it gets no reminder."],
   ["An email did not arrive. What now?", "Look in Promotions and Spam first. If it is not there, open Details under the button you pressed to see the problem."],
 ];

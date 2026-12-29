@@ -34,6 +34,7 @@ export const config = {
     "/api/applications/:path*",
     "/api/followups",
     "/api/replied",
+    "/api/block",
     "/api/greeting",
     "/api/export",
   ],

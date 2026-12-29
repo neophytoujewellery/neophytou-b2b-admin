@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { JobStatus, Notice, NumberBox, PageTitle, card, ghost, gold, nf, plural, post, td, th, useConfirm, useJob, when } from "../ui";
+import BlockList from "./BlockList";
 
 type Sent = { id: string; business_name: string | null; email: string; last_email_at: string; delivered: boolean; opened: boolean; clicked: boolean; replied: boolean; bounced: boolean; unsubscribed: boolean };
 type Data = {
@@ -113,6 +114,7 @@ export default function Results() {
 
           <h2 className="mb-2 mt-9 font-display text-xl">Blocked addresses ({nf(a.suppressionTotal)})</h2>
           <p className="mb-3 text-sm text-muted">These people never get another email from this system.</p>
+          <BlockList onDone={() => void load()} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
               <thead><tr><th className={th}>Email</th><th className={th}>Why</th><th className={th}>Since</th></tr></thead>
